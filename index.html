@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rozvrh laboratoře robotické rehabilitace</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Klidný klinický provozní nástroj: nástěnný rozpis přístrojů. Bílá, nemocniční modř, barva pro každý přístroj, korálová čára „teď“. IBM Plex Sans. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e151b);--ink:light-dark(#12202a,#e6edf2);--mute:light-dark(#5b6a75,#95a4af);--line:light-dark(#e2e7eb,#24323c);--soft:light-dark(#f3f6f8,#141e26);--pri:light-dark(#1d4e6b,#7cb6d8);--pri-ink:light-dark(#fff,#0b1217);--acc:#e4572e;--bad:light-dark(#b3261e,#ff8a80);--ok:light-dark(#1e7a4f,#7fd6a6)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,14px);max-width:1400px;margin:0 auto}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}.btn.d{color:var(--bad);border-color:currentColor}.btn.s{min-height:36px;padding:0 10px;font-size:14px}
+.btn:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--pri) 50%,transparent);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.err{color:var(--bad);font-size:14px;margin:0}.err:empty{display:none}
+.okm{color:var(--ok);font-size:14px;margin:0}.okm:empty{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--soft)}
+.card{width:min(420px,100%);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:28px;display:grid;gap:14px;box-shadow:0 12px 40px rgba(10,30,45,.08)}
+.card h1{font-size:26px;line-height:1.15;margin:0;font-weight:600}
+.card p{margin:0;color:var(--mute);font-size:15px}
+</style>
+<section class="auth" id="authView">
+  <form class="card" id="loginForm" hidden>
+    <h1>Laboratoř robotické rehabilitace</h1>
+    <p>Přihlaste se e-mailem a heslem, které vám přidělil správce laboratoře.</p>
+    <label>E-mail<input type="email" id="lEmail" autocomplete="username" required></label>
+    <label>Heslo<input type="password" id="lPass" autocomplete="current-password" required></label>
+    <p class="err" id="lErr"></p>
+    <button class="btn p" id="lBtn">Přihlásit se</button>
+    <p style="font-size:13px">Zapomněli jste heslo? Nové vám nastaví správce laboratoře.</p>
+  </form>
+  <form class="card" id="bootForm" hidden>
+    <h1>První spuštění</h1>
+    <p>Rozvrh zatím nemá správce. Vytvořte svůj účet správce – další uživatele pak zakládáte přímo v aplikaci.</p>
+    <label>Jméno a příjmení<input id="bName" required autocomplete="name"></label>
+    <label>E-mail<input type="email" id="bEmail" required autocomplete="username"></label>
+    <label>Heslo (alespoň 8 znaků)<input type="password" id="bPass" minlength="8" required autocomplete="new-password"></label>
+    <p class="err" id="bErr"></p>
+    <button class="btn p" id="bBtn">Vytvořit účet správce</button>
+  </form>
+  <div class="card" id="pendingCard" hidden>
+    <h1>Účet nemá přístup</h1>
+    <p>Tento účet zatím nemá oprávnění k rozvrhu. Požádejte správce laboratoře.</p>
+    <button class="btn" data-logout>Odhlásit se</button>
+  </div>
+  <div class="card" id="loadCard"><p id="loadMsg">Načítám…</p></div>
+</section>
+
+<div id="appView" hidden>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+h1.t{font-size:clamp(26px,3.4vw,40px);line-height:1.08;margin:0;font-weight:600;text-wrap:balance}
+.sub{color:var(--mute);margin:6px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:flex;flex-wrap:wrap}.seg .btn{border-radius:0;margin-left:-1px}.seg .btn:first-child{border-radius:10px 0 0 10px;margin-left:0}.seg .btn:last-child{border-radius:0 10px 10px 0}
+.seg .btn[aria-pressed=true]{background:var(--pri);color:var(--pri-ink);border-color:var(--pri);position:relative}
+.who{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:flex-end;font-size:14px;color:var(--mute);margin-bottom:10px}
+.who b{color:var(--ink);font-weight:500}
+.linkb{background:none;border:0;padding:6px 2px;color:var(--pri);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.note{background:var(--soft);border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:14px;color:var(--mute)}.note:empty{display:none}
+@media(max-width:600px){.seg{width:100%}.seg .btn{flex:1;padding:0 8px}}
+</style>
+<div class="band">
+<div class="who"><span>Přihlášen(a): <b id="meName"></b> <span id="meRole"></span></span><button class="linkb" id="pwBtn">Změnit heslo</button><button class="linkb" data-logout>Odhlásit</button></div>
+<header class="top">
+  <div><h1 class="t" id="labName">Laboratoř robotické rehabilitace</h1><p class="sub" id="dayTitle"></p></div>
+  <div class="acts">
+    <div class="seg" role="group" aria-label="Zobrazení"><button class="btn" data-m="day">Den</button><button class="btn" data-m="week">Týden</button><button class="btn" data-m="month">Měsíc</button><button class="btn" data-m="list">Přehled</button></div>
+    <button class="btn" id="usersBtn" hidden>Uživatelé</button>
+    <button class="btn" id="setBtn" hidden>Nastavení</button>
+    <button class="btn p" id="newBtn">+ Nová rezervace</button>
+  </div>
+</header>
+<p class="note" id="note"></p>
+
+<style>
+.wk{display:flex;gap:6px;align-items:stretch;margin-bottom:14px}
+.wk .days{display:flex;gap:6px;overflow-x:auto;flex:1;scroll-snap-type:x mandatory}
+.dayb{flex:1 0 74px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;text-align:left}
+.dayb span{font-size:13px;opacity:.75}.dayb b{font-size:20px;font-weight:600;line-height:1.2;white-space:nowrap}.dayb small{font-size:13px;opacity:.8}
+.dayb[aria-current=true]{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+.dayb.today:not([aria-current=true]){border-color:var(--acc)}
+.arr{flex:none;width:44px;padding:0}
+.jump{display:flex;gap:8px;align-items:center;margin:-4px 0 14px;flex-wrap:wrap;font-size:14px;color:var(--mute)}.jump input{width:auto}
+</style>
+<nav class="wk" aria-label="Období">
+  <button class="btn arr" id="prevW" aria-label="Předchozí">‹</button>
+  <div class="days" id="days"></div>
+  <button class="btn arr" id="nextW" aria-label="Další">›</button>
+</nav>
+<div class="jump"><button class="btn" id="todayBtn">Dnes</button><label style="display:flex;gap:8px;align-items:center">Přejít na datum <input type="date" id="jumpDate"></label></div>
+
+<style>
+.board{border:1px solid var(--line);border-radius:14px;overflow-x:auto;background:var(--bg)}
+.gh,.gb{display:grid;grid-template-columns:58px repeat(var(--n),minmax(150px,1fr))}
+.gh>div{padding:10px 12px;font-weight:600;font-size:15px;border-bottom:1px solid var(--line);background:var(--soft);display:flex;gap:8px;align-items:center}
+.gh>div+div,.col{border-left:1px solid var(--line)}
+.dot{width:11px;height:11px;border-radius:3px;background:var(--c);flex:none}
+.gb{padding:12px 0}
+.times{position:relative}
+.times span{position:absolute;right:9px;transform:translateY(-50%);font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.col{position:relative;cursor:copy;background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px var(--h)),repeating-linear-gradient(to bottom,color-mix(in srgb,var(--line) 45%,transparent) 0 1px,transparent 1px var(--s))}
+.col:hover{background-color:color-mix(in srgb,var(--c) 5%,transparent)}
+.bk{position:absolute;left:4px;right:4px;border:0;border-left:4px solid var(--c);border-radius:8px;background:color-mix(in srgb,var(--c) 17%,var(--bg));color:var(--ink);text-align:left;padding:3px 8px;font:inherit;font-size:13px;line-height:1.3;overflow:hidden;cursor:pointer;z-index:1}
+.bk b{font-weight:600;font-size:14px}.bk .t{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.bk.mine{box-shadow:inset 0 0 0 1.5px var(--c)}
+.rb{position:absolute;left:0;right:0;pointer-events:none;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 16%,transparent) 0 6px,transparent 6px 12px);font-style:normal;font-size:12px;color:var(--mute);padding:4px 8px}
+.now{position:absolute;left:0;right:0;height:2px;background:var(--acc);pointer-events:none;z-index:2}
+.empty{padding:14px 16px;color:var(--mute);font-size:14px;border-top:1px solid var(--line);margin:0}.empty:empty{display:none}
+.wh{display:grid;grid-template-columns:58px repeat(var(--n),minmax(130px,1fr))}
+.wh>button{padding:8px 12px;border:0;border-bottom:1px solid var(--line);border-left:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer;min-height:44px}
+.wh>button.today{box-shadow:inset 0 -3px 0 var(--acc)}.wh>button span{font-weight:400;color:var(--mute);margin-left:6px}
+#wb .bk{right:auto}
+</style>
+<section id="dayView"><div class="board" id="board"><div class="gh" id="gh"></div><div class="gb" id="gb"></div><p class="empty" id="empty"></p></div></section>
+<section id="weekView" hidden><div class="board" id="wboard"><div class="wh" id="wh"></div><div class="gb" id="wb"></div><p class="empty" id="wEmpty"></p></div></section>
+
+<style>
+.mg{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.mh{padding:8px 10px;font-size:13px;font-weight:600;color:var(--mute);background:var(--soft);border-bottom:1px solid var(--line)}
+.mc{min-height:118px;padding:6px 8px;border:0;border-top:1px solid var(--line);border-left:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.mc.out{color:var(--mute);background:var(--soft)}
+.mc .dn{font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+.mc.today .dn{background:var(--acc);color:#fff;border-radius:6px;padding:0 6px;align-self:flex-start}
+.mi{font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);padding-left:5px}
+.mi.rm{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 14%,transparent) 0 5px,transparent 5px 10px)}
+.mm,.cnt{font-size:12px;color:var(--mute)}.cnt{display:none}
+@media(max-width:600px){.mc{min-height:64px;padding:4px}.mi,.mm{display:none}.cnt{display:block}.mh{padding:6px 4px;text-align:center}}
+</style>
+<section id="monthView" hidden><div class="mg" id="mg"></div></section>
+
+<style>
+#listView h2{font-size:22px;margin:8px 0 12px;font-weight:600}
+.use{display:grid;gap:8px;margin-bottom:28px}
+.ur{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 92px;gap:12px;align-items:center;font-size:15px}
+.ub{height:14px;border-radius:7px;background:var(--soft);overflow:hidden}.ub i{display:block;height:100%;background:var(--c);border-radius:7px}
+.ur .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.flt{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.flt>*{flex:1 1 200px}.flt .btn{flex:0 0 auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.cl{cursor:pointer}tr.cl:hover{background:var(--soft)}
+@media(max-width:600px){.ur{grid-template-columns:minmax(0,1fr) 80px}.ur .ub{grid-column:1/-1;order:3}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section id="listView" hidden>
+  <h2 id="useTitle">Vytížení přístrojů v týdnu</h2>
+  <div class="use" id="use"></div>
+  <h2>Nadcházející rezervace</h2>
+  <div class="flt">
+    <input id="q" placeholder="Hledat studenta, skupinu, poznámku…" aria-label="Hledat">
+    <select id="qDev" aria-label="Přístroj"></select>
+    <button class="btn" id="copyBtn">Kopírovat tabulku</button>
+  </div>
+  <table class="stack"><thead><tr><th>Datum</th><th>Čas</th><th>Přístroj</th><th>Student</th><th>Skupina</th><th>Poznámka</th></tr></thead><tbody id="rows"></tbody></table>
+  <p class="empty" id="listEmpty"></p>
+</section>
+</div>
+</div>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(580px,94vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog.wide{width:min(820px,96vw)}
+dialog::backdrop{background:rgba(10,20,28,.45)}
+dialog form,dialog .in{padding:22px;display:grid;gap:12px}
+dialog h3{margin:0;font-size:22px;font-weight:600}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:6px}.row .sp{flex:1}
+.dv{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.sw{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--c);cursor:pointer}
+.ck{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;white-space:nowrap}.ck input{width:20px;min-height:20px}
+.ul{display:grid;gap:0;border-top:1px solid var(--line)}
+.uu{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.uu small{color:var(--mute);display:block}
+.uu .ua{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.pw{font-family:ui-monospace,Menlo,monospace;background:var(--soft);padding:10px 12px;border-radius:8px;font-size:15px;overflow-wrap:anywhere}
+@media(max-width:520px){.f2{grid-template-columns:1fr}.dv{grid-template-columns:auto minmax(0,1fr) auto}.dv .ck{grid-column:2}.uu{grid-template-columns:1fr}.uu .ua{justify-content:flex-start}}
+</style>
+<dialog id="dlg"><form id="frm" novalidate>
+  <h3 id="fTitle">Nová rezervace</h3>
+  <label>Jméno studenta<input id="fStu" required autocomplete="name"></label>
+  <div class="f2"><label>Skupina / ročník<input id="fGrp" placeholder="např. FZT 3. roč."></label><label>Přístroj<select id="fDev"></select></label></div>
+  <div class="f2"><label>Datum<input type="date" id="fDate" required></label><div class="f2"><label>Od<select id="fFrom"></select></label><label>Do<select id="fTo"></select></label></div></div>
+  <label id="fRepL">Opakovat každý týden – počet dalších týdnů<input type="number" id="fRep" min="0" max="20" value="0"></label>
+  <label>Poznámka<input id="fNote" placeholder="např. pacient, cíl měření, supervize"></label>
+  <p class="err" id="fErr"></p>
+  <div class="row"><button type="button" class="btn d" id="fDel" hidden>Smazat</button><span class="sp"></span><button type="button" class="btn" id="fCancel">Zrušit</button><button class="btn p" id="fSave">Uložit</button></div>
+</form></dialog>
+
+<dialog id="sdlg"><form id="sfrm" novalidate>
+  <h3>Nastavení laboratoře</h3>
+  <label>Název<input id="sName"></label>
+  <div class="f2"><div class="f2"><label>Otevřeno od<input type="time" id="sOpen" step="900"></label><label>do<input type="time" id="sClose" step="900"></label></div><label>Délka bloku<select id="sSlot"><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label></div>
+  <label class="ck"><input type="checkbox" id="sWe"> Zobrazovat i sobotu a neděli</label>
+  <div><p style="margin:4px 0 8px;font-size:14px;color:var(--mute)">Přístroje – barvu změníte kliknutím na čtverec. „Celá místnost“ blokuje všechny přístroje.</p><div id="sDevs" style="display:grid;gap:8px"></div>
+  <button type="button" class="btn" id="sAdd" style="margin-top:8px">+ Přidat přístroj</button></div>
+  <p class="err" id="sErr"></p>
+  <div class="row"><span class="sp"></span><button type="button" class="btn" id="sCancel">Zrušit</button><button class="btn p" id="sSave">Uložit nastavení</button></div>
+</form></dialog>
+
+<dialog id="udlg" class="wide"><div class="in">
+  <h3>Uživatelé</h3>
+  <form id="ufrm" novalidate style="padding:0;display:grid;gap:10px;background:var(--soft);border-radius:12px;padding:14px">
+    <b style="font-weight:600">Nový uživatel</b>
+    <div class="f2"><label>Jméno a příjmení<input id="uName"></label><label>E-mail<input type="email" id="uEmail"></label></div>
+    <div class="f2"><label>Počáteční heslo<div style="display:flex;gap:6px"><input id="uPass" autocomplete="off"><button type="button" class="btn s" id="uGen">Vygenerovat</button></div></label><label>Role<select id="uRole"><option value="student">Student / uživatel</option><option value="admin">Správce</option></select></label></div>
+    <p class="err" id="uErr"></p><p class="okm" id="uOk"></p>
+    <div class="row" style="margin:0"><button class="btn p" id="uCreate">Vytvořit účet</button></div>
+  </form>
+  <div id="uMsg" class="pw" hidden></div>
+  <div class="ul" id="uList"><p class="empty">Načítám…</p></div>
+  <div class="row"><button type="button" class="btn" id="uClose">Zavřít</button></div>
+</div></dialog>
+
+<dialog id="pdlg"><form id="pfrm" novalidate>
+  <h3>Změna hesla</h3>
+  <label>Nové heslo (alespoň 8 znaků)<input type="password" id="pNew" autocomplete="new-password"></label>
+  <label>Nové heslo znovu<input type="password" id="pNew2" autocomplete="new-password"></label>
+  <p class="err" id="pErr"></p><p class="okm" id="pOk"></p>
+  <div class="row"><span class="sp"></span><button type="button" class="btn" id="pCancel">Zavřít</button><button class="btn p">Uložit heslo</button></div>
+</form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+{
+/* ===== připojení k databázi ===== */
+const SUPABASE_URL='https://diiveqejwfsyubussygl.supabase.co';
+const SUPABASE_KEY='sb_publishable_V1My-7WUvRif-YcZ1AOGKA_VSWdO2Ze';
+
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const toMin=t=>{const[h,m]=String(t).split(':').map(Number);return h*60+(m||0)};
+const fmt=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const hm=t=>String(t||'').slice(0,5);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const DN=['neděle','pondělí','úterý','středa','čtvrtek','pátek','sobota'],DS=['Ne','Po','Út','St','Čt','Pá','So'];
+const MN=['ledna','února','března','dubna','května','června','července','srpna','září','října','listopadu','prosince'];
+const MNOM=['leden','únor','březen','duben','květen','červen','červenec','srpen','září','říjen','listopad','prosinec'];
+const PAL=['#2a7ab0','#2f9e7a','#c2852a','#8a5cc7','#d0566b','#4b8f2f','#3c6fd1','#a0662e','#1f9bb0','#c04fa0'];
+const PPM=1.1;
+
+let sb=null,session=null,profile=null,admin=false,mode='day',editId=null,loaded=false,loadedFrom=null;
+let cfg={name:'Laboratoř robotické rehabilitace',open:'07:00',close:'19:00',slot:30,weekend:false,devices:[]},allDevices=[],bookings=[];
+let day=new Date();day.setHours(0,0,0,0);
+try{const m=localStorage.getItem('lab_mode');if(m)mode=m}catch(e){}
+
+const show=id=>{for(const c of ['loginForm','bootForm','pendingCard','loadCard'])$('#'+c).hidden=c!==id};
+const colorOf=d=>PAL[(d?.c||0)%PAL.length];
+const devById=id=>allDevices.find(d=>d.id===id);
+const isRoom=id=>!!devById(id)?.room;
+const devLabel=b=>devById(b.device)?.name||'(odebraný přístroj)';
+const canTouch=b=>admin||b.by===profile?.id;
+const monday=d=>addD(d,-((d.getDay()+6)%7));
+const longDate=d=>DN[d.getDay()]+' '+d.getDate()+'. '+MN[d.getMonth()]+' '+d.getFullYear();
+const fixDay=()=>{if(!cfg.weekend){const w=day.getDay();if(w===6)day=addD(day,2);if(w===0)day=addD(day,1)}};
+const lsGet=k=>{try{return localStorage.getItem('lab_'+k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem('lab_'+k,v)}catch(e){}};
+const setNote=t=>{$('#note').textContent=t||''};
+const friendly=e=>{const m=String(e?.message||e||'');
+  const k=m.match(/KOLIZE (\S+) (.+) (\d\d:\d\d)–(\d\d:\d\d)/);if(k)return `Kolize ${k[1]}: ${k[2]} je v čase ${k[3]}–${k[4]} už obsazený/á.`;
+  if(/Invalid login credentials/i.test(m))return 'Nesprávný e-mail nebo heslo.';
+  if(/row-level security|permission denied/i.test(m))return 'K této akci nemáte oprávnění.';
+  if(/Failed to fetch|NetworkError/i.test(m))return 'Nepodařilo se spojit se serverem. Zkontrolujte připojení k internetu.';
+  return m||'Neznámá chyba.'};
+
+/* ===== načítání dat ===== */
+async function loadConfig(){
+  const [s,d]=await Promise.all([sb.from('settings').select('*').eq('id',1).maybeSingle(),sb.from('devices').select('*').order('sort')]);
+  if(s.error)throw s.error;if(d.error)throw d.error;
+  if(s.data)cfg={...cfg,name:s.data.name,open:hm(s.data.open_time),close:hm(s.data.close_time),slot:s.data.slot_min,weekend:s.data.weekend};
+  allDevices=d.data.map(x=>({id:x.id,name:x.name,c:x.color,room:x.is_room,sort:x.sort,active:x.active}));
+  cfg.devices=allDevices.filter(x=>x.active);
+}
+async function loadBookings(from){
+  const out=[];for(let i=0;;i+=1000){
+    const {data,error}=await sb.from('bookings').select('id,device_id,day,start_time,end_time,student,grp,note,user_id').gte('day',from).order('day').order('start_time').range(i,i+999);
+    if(error)throw error;out.push(...data);if(data.length<1000)break}
+  bookings=out.map(b=>({id:b.id,device:b.device_id,date:b.day,start:hm(b.start_time),end:hm(b.end_time),student:b.student,group:b.grp||'',note:b.note||'',by:b.user_id}));
+  loadedFrom=from;loaded=true;
+}
+function viewStart(){if(mode==='month')return monday(new Date(day.getFullYear(),day.getMonth(),1));return monday(day)}
+async function ensureRange(){const need=iso(addD(viewStart(),-35));if(!loadedFrom||need<loadedFrom){try{await loadBookings(iso(addD(viewStart(),-70)))}catch(e){setNote('Rezervace se nepodařilo načíst: '+friendly(e))}}}
+async function refresh(){try{await loadConfig();await loadBookings(loadedFrom||iso(addD(viewStart(),-70)));setNote('');render()}catch(e){setNote('Data se nepodařilo obnovit: '+friendly(e))}}
+let rt=null,rtTimer=null;
+function subscribe(){if(rt)return;const kick=()=>{clearTimeout(rtTimer);rtTimer=setTimeout(refresh,300)};
+  rt=sb.channel('lab').on('postgres_changes',{event:'*',schema:'public',table:'bookings'},kick).on('postgres_changes',{event:'*',schema:'public',table:'devices'},kick).on('postgres_changes',{event:'*',schema:'public',table:'settings'},kick).subscribe()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&profile&&profile.role!=='pending')refresh()});
+
+/* ===== vykreslení ===== */
+const timesHTML=(o,c)=>{let t='';for(let m=Math.ceil(o/60)*60;m<=c;m+=60)t+=`<span style="top:${(m-o)*PPM}px">${fmt(m)}</span>`;return `<div class="times" style="height:${(c-o)*PPM}px">${t}</div>`};
+function renderStrip(){
+  if(mode==='month'){$('#days').innerHTML=`<div class="dayb" aria-current="true" style="cursor:default"><span>Měsíc</span><b>${MNOM[day.getMonth()]} ${day.getFullYear()}</b></div>`;return}
+  const m=monday(day),n=cfg.weekend?7:5,t=iso(new Date());
+  $('#days').innerHTML=Array.from({length:n},(_,i)=>{const d=addD(m,i),s=iso(d),c=bookings.filter(b=>b.date===s).length;
+    return `<button class="dayb${s===t?' today':''}" data-d="${s}" aria-current="${s===iso(day)}"><span>${DS[d.getDay()]}</span><b>${d.getDate()}. ${d.getMonth()+1}.</b><small>${c?c+' rez.':'volno'}</small></button>`}).join('');
+}
+function renderDay(){
+  const o=toMin(cfg.open),c=toMin(cfg.close),sl=+cfg.slot,H=(c-o)*PPM,ds=iso(day),devs=cfg.devices,list=bookings.filter(b=>b.date===ds);
+  const now=new Date(),nm=now.getHours()*60+now.getMinutes(),isToday=ds===iso(now)&&nm>=o&&nm<=c,bp=`background-position:0 ${(60-o%60)%60*PPM}px,0 0`;
+  $('#board').style.setProperty('--n',devs.length);
+  $('#gh').innerHTML='<div></div>'+devs.map(d=>`<div style="--c:${colorOf(d)}"><i class="dot"></i>${esc(d.name)}</div>`).join('');
+  $('#gb').style.cssText=`--h:${60*PPM}px;--s:${sl*PPM}px`;
+  $('#gb').innerHTML=timesHTML(o,c)+devs.map(d=>{
+    const bs=list.filter(b=>b.device===d.id).map(b=>{const top=(toMin(b.start)-o)*PPM,h=Math.max((toMin(b.end)-toMin(b.start))*PPM-2,18);
+      return `<button class="bk${b.by===profile?.id?' mine':''}" data-id="${esc(b.id)}" style="top:${top}px;height:${h}px" title="${esc(b.start+'–'+b.end+' '+b.student)}"><b>${esc(b.student)}</b> <span class="t">${esc(b.start)}–${esc(b.end)}</span>${h>44&&b.group?'<br>'+esc(b.group):''}${h>62&&b.note?'<br>'+esc(b.note):''}</button>`}).join('');
+    const rb=d.room?'':list.filter(b=>isRoom(b.device)).map(b=>`<i class="rb" style="top:${(toMin(b.start)-o)*PPM}px;height:${(toMin(b.end)-toMin(b.start))*PPM}px">Celá místnost obsazena</i>`).join('');
+    return `<div class="col" data-dev="${esc(d.id)}" style="height:${H}px;--c:${colorOf(d)};${bp}">${rb}${bs}${isToday?`<i class="now" style="top:${(nm-o)*PPM}px"></i>`:''}</div>`}).join('');
+  $('#empty').textContent=!loaded?'Načítám rezervace…':list.length?'':'Na tento den zatím není nikdo zapsán. Klikněte do sloupce přístroje v požadovaném čase a vytvořte rezervaci.';
+  $('#dayTitle').textContent=longDate(day)+(list.length?' · '+list.length+' rezervací':'');
+}
+function renderWeekGrid(){
+  const o=toMin(cfg.open),c=toMin(cfg.close),sl=+cfg.slot,H=(c-o)*PPM,m=monday(day),n=cfg.weekend?7:5,t=iso(new Date());
+  const now=new Date(),nm=now.getHours()*60+now.getMinutes(),dates=Array.from({length:n},(_,i)=>addD(m,i));
+  $('#wboard').style.setProperty('--n',n);
+  $('#wh').innerHTML='<div style="border-bottom:1px solid var(--line);background:var(--soft)"></div>'+dates.map(d=>`<button data-d="${iso(d)}" class="${iso(d)===t?'today':''}">${DS[d.getDay()]} ${d.getDate()}. ${d.getMonth()+1}.<span>${bookings.filter(b=>b.date===iso(d)).length||''}</span></button>`).join('');
+  $('#wb').style.cssText=`--h:${60*PPM}px;--s:${sl*PPM}px`;
+  let total=0;
+  $('#wb').innerHTML=timesHTML(o,c)+dates.map(d=>{
+    const ds=iso(d),list=bookings.filter(b=>b.date===ds).sort((a,b)=>toMin(a.start)-toMin(b.start)||toMin(b.end)-toMin(a.end));total+=list.length;
+    const ends=[],lane={};for(const b of list){let i=ends.findIndex(e=>e<=toMin(b.start));if(i<0){i=ends.length;ends.push(0)}ends[i]=toMin(b.end);lane[b.id]=i}
+    const L=Math.max(1,ends.length);
+    const bs=list.map(b=>{const dv=devById(b.device),top=(toMin(b.start)-o)*PPM,h=Math.max((toMin(b.end)-toMin(b.start))*PPM-2,18);
+      return `<button class="bk${b.by===profile?.id?' mine':''}" data-id="${esc(b.id)}" style="--c:${colorOf(dv)};top:${top}px;height:${h}px;left:calc(${lane[b.id]}*100%/${L} + 3px);width:calc(100%/${L} - 6px)" title="${esc(b.start+'–'+b.end+' · '+devLabel(b)+' · '+b.student)}"><b>${esc(devLabel(b))}</b>${h>34?'<br><span class="t">'+esc(b.start)+'–'+esc(b.end)+'</span>':''}${h>50?'<br>'+esc(b.student):''}</button>`}).join('');
+    return `<div class="col" data-date="${ds}" style="height:${H}px;--c:var(--pri);background-position:0 ${(60-o%60)%60*PPM}px,0 0">${bs}${ds===t&&nm>=o&&nm<=c?`<i class="now" style="top:${(nm-o)*PPM}px"></i>`:''}</div>`}).join('');
+  $('#wEmpty').textContent=!loaded?'Načítám rezervace…':total?'':'V tomto týdnu zatím není nic zarezervováno. Klikněte do sloupce dne v požadovaném čase.';
+  const e=dates[n-1];$('#dayTitle').textContent=`Týden ${m.getDate()}. ${m.getMonth()+1}. – ${e.getDate()}. ${e.getMonth()+1}. ${e.getFullYear()}`+(total?' · '+total+' rezervací':'');
+}
+function renderMonth(){
+  const y=day.getFullYear(),mo=day.getMonth(),last=new Date(y,mo+1,0),t=iso(new Date()),n=cfg.weekend?7:5,start=monday(new Date(y,mo,1));
+  let cells='',total=0;
+  for(let d=new Date(start);d<=last||((d.getDay()+6)%7)!==0;d=addD(d,1)){
+    const wd=(d.getDay()+6)%7;if(wd>=n)continue;
+    const ds=iso(d),list=bookings.filter(b=>b.date===ds).sort((a,b)=>a.start.localeCompare(b.start)),out=d.getMonth()!==mo;if(!out)total+=list.length;
+    const sh=list.slice(0,4).map(b=>{const dv=devById(b.device);return `<span class="mi${dv?.room?' rm':''}" style="--c:${colorOf(dv)}">${esc(b.start)} ${esc(devLabel(b))} · ${esc(b.student)}</span>`}).join('');
+    cells+=`<button class="mc${out?' out':''}${ds===t?' today':''}" data-d="${ds}"><span class="dn">${d.getDate()}.</span>${sh}${list.length>4?`<span class="mm">+ ${list.length-4} další</span>`:''}${list.length?`<span class="cnt">${list.length} rez.</span>`:''}</button>`}
+  $('#mg').style.setProperty('--n',n);
+  $('#mg').innerHTML=['Po','Út','St','Čt','Pá','So','Ne'].slice(0,n).map(h=>`<div class="mh">${h}</div>`).join('')+cells;
+  $('#dayTitle').textContent=MNOM[mo]+' '+y+(total?' · '+total+' rezervací':'');
+}
+function filtered(){const q=$('#q').value.trim().toLowerCase(),dv=$('#qDev').value,t=iso(new Date());
+  return bookings.filter(b=>b.date>=t&&(!dv||b.device===dv)&&(!q||[b.student,b.group,b.note,devLabel(b)].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start))}
+function renderList(){
+  const m=monday(day),n=cfg.weekend?7:5,from=iso(m),to=iso(addD(m,n-1)),open=(toMin(cfg.close)-toMin(cfg.open))*n,e=addD(m,n-1);
+  $('#useTitle').textContent=`Vytížení přístrojů v týdnu ${m.getDate()}. ${m.getMonth()+1}. – ${e.getDate()}. ${e.getMonth()+1}.`;
+  $('#use').innerHTML=cfg.devices.map(d=>{const min=bookings.filter(b=>b.device===d.id&&b.date>=from&&b.date<=to).reduce((s,b)=>s+toMin(b.end)-toMin(b.start),0),p=open?Math.min(100,min/open*100):0;
+    return `<div class="ur" style="--c:${colorOf(d)}"><span>${esc(d.name)}</span><div class="ub"><i style="width:${p.toFixed(1)}%"></i></div><span class="v">${(min/60).toLocaleString('cs-CZ',{maximumFractionDigits:1})} h · ${Math.round(p)} %</span></div>`}).join('');
+  const sel=$('#qDev'),cur=sel.value;sel.innerHTML='<option value="">Všechny přístroje</option>'+cfg.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');sel.value=cur;
+  const rs=filtered();
+  $('#rows').innerHTML=rs.map(b=>{const d=parse(b.date);return `<tr class="cl" data-id="${esc(b.id)}"><td class="n">${DS[d.getDay()]} ${d.getDate()}. ${d.getMonth()+1}. ${d.getFullYear()}</td><td class="n">${esc(b.start)}–${esc(b.end)}</td><td>${esc(devLabel(b))}</td><td>${esc(b.student)}</td><td>${esc(b.group)}</td><td>${esc(b.note)}</td></tr>`}).join('');
+  $('#listEmpty').textContent=rs.length?'':'Žádné nadcházející rezervace neodpovídají filtru.';
+  $('#dayTitle').textContent='Seznam rezervací a vytížení přístrojů';
+}
+function render(){
+  fixDay();$('#labName').textContent=cfg.name;document.title='Rozvrh – '+cfg.name;$('#jumpDate').value=iso(day);
+  renderStrip();
+  for(const v of ['day','week','month','list'])$('#'+v+'View').hidden=mode!==v;
+  for(const b of document.querySelectorAll('.seg .btn'))b.setAttribute('aria-pressed',b.dataset.m===mode);
+  if(mode==='day')renderDay();else if(mode==='week')renderWeekGrid();else if(mode==='month')renderMonth();else renderList();
+}
+async function go(){await ensureRange();render()}
+
+/* ===== rezervace ===== */
+function timeOpts(sel,from,to,val){let h='';for(let m=from;m<=to;m+=+cfg.slot)h+=`<option value="${fmt(m)}">${fmt(m)}</option>`;sel.innerHTML=h;if(val)sel.value=val}
+function openForm(b,pre={}){
+  editId=b?.id||null;const o=toMin(cfg.open),c=toMin(cfg.close),sl=+cfg.slot;
+  $('#fTitle').textContent=b?'Rezervace':'Nová rezervace';
+  $('#fDev').innerHTML=cfg.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
+  const st=b?.start||pre.start||fmt(o),en=b?.end||pre.end||fmt(Math.min(toMin(st)+60,c));
+  timeOpts($('#fFrom'),o,c-sl,st);timeOpts($('#fTo'),o+sl,c,en);
+  $('#fStu').value=b?.student||lsGet('stu')||profile?.full_name||'';$('#fGrp').value=b?.group||lsGet('grp')||'';
+  $('#fDev').value=b?.device||pre.device||cfg.devices.find(d=>!d.room)?.id||'';$('#fDate').value=b?.date||pre.date||iso(day);
+  $('#fNote').value=b?.note||'';$('#fRep').value=0;$('#fRepL').hidden=!!b;$('#fErr').textContent='';
+  const ro=b&&!canTouch(b);$('#fDel').hidden=!b||ro;$('#fSave').hidden=ro;
+  for(const el of $('#frm').querySelectorAll('input,select'))el.disabled=ro;
+  if(ro)$('#fErr').textContent='Tuto rezervaci vytvořil někdo jiný – změnit ji může on nebo správce laboratoře.';
+  $('#dlg').showModal();
+}
+async function saveBooking(e){
+  e.preventDefault();const err=$('#fErr');err.textContent='';
+  const base={student:$('#fStu').value.trim(),grp:$('#fGrp').value.trim()||null,device_id:$('#fDev').value,start_time:$('#fFrom').value,end_time:$('#fTo').value,note:$('#fNote').value.trim()||null};
+  if(!base.student)return err.textContent='Vyplňte jméno studenta.';
+  if(!$('#fDate').value)return err.textContent='Vyberte datum.';
+  if(toMin(base.end_time)<=toMin(base.start_time))return err.textContent='Konec musí být později než začátek.';
+  const rep=editId?0:Math.max(0,Math.min(20,+$('#fRep').value||0)),d0=parse($('#fDate').value);
+  const items=[];for(let k=0;k<=rep;k++)items.push({...base,day:iso(addD(d0,7*k))});
+  const clash=items.filter(it=>bookings.some(b=>b.id!==editId&&(b.device===it.device_id||isRoom(b.device)||isRoom(it.device_id))&&b.date===it.day&&toMin(b.start)<toMin(it.end_time)&&toMin(it.start_time)<toMin(b.end)));
+  if(clash.length)return err.textContent='V tomto čase je přístroj nebo celá místnost už obsazená: '+clash.map(c=>{const d=parse(c.day);return d.getDate()+'. '+(d.getMonth()+1)+'.'}).join(', ')+'. Zvolte jiný čas nebo přístroj.';
+  lsSet('stu',base.student);lsSet('grp',base.grp||'');
+  $('#fSave').disabled=true;
+  try{
+    const r=editId?await sb.from('bookings').update(base).eq('id',editId):await sb.from('bookings').insert(items);
+    if(r.error)throw r.error;
+    $('#dlg').close();day=d0;await refresh();
+  }catch(x){err.textContent=friendly(x)}finally{$('#fSave').disabled=false}
+}
+async function delBooking(){
+  const b=$('#fDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Opravdu smazat?';return}
+  const r=await sb.from('bookings').delete().eq('id',editId);if(r.error){$('#fErr').textContent=friendly(r.error);return}
+  $('#dlg').close();await refresh();
+}
+
+/* ===== nastavení (správce) ===== */
+let draft=null,origIds=[];
+function drawDevs(){$('#sDevs').innerHTML=draft.map((d,i)=>`<div class="dv"><button type="button" class="sw" style="--c:${colorOf(d)}" data-i="${i}" aria-label="Změnit barvu"></button><input value="${esc(d.name)}" data-n="${i}" aria-label="Název přístroje"><label class="ck"><input type="checkbox" data-room="${i}"${d.room?' checked':''}> celá místnost</label><button type="button" class="btn s" data-r="${i}">Odebrat</button></div>`).join('')}
+function openSettings(){draft=cfg.devices.map(d=>({...d}));origIds=draft.map(d=>d.id);$('#sName').value=cfg.name;$('#sOpen').value=cfg.open;$('#sClose').value=cfg.close;$('#sSlot').value=String(cfg.slot);$('#sWe').checked=!!cfg.weekend;$('#sErr').textContent='';drawDevs();$('#sdlg').showModal()}
+async function saveSettings(e){
+  e.preventDefault();const er=$('#sErr');er.textContent='';
+  const open=$('#sOpen').value,close=$('#sClose').value,devs=draft.filter(d=>d.name.trim());
+  if(!open||!close||toMin(close)<=toMin(open))return er.textContent='Zkontrolujte provozní dobu.';
+  if(!devs.length)return er.textContent='Přidejte alespoň jeden přístroj.';
+  $('#sSave').disabled=true;
+  try{
+    let r=await sb.from('settings').update({name:$('#sName').value.trim()||'Laboratoř',open_time:open,close_time:close,slot_min:+$('#sSlot').value,weekend:$('#sWe').checked}).eq('id',1);if(r.error)throw r.error;
+    for(const [i,d] of devs.entries()){const row={name:d.name.trim(),color:d.c||0,is_room:!!d.room,sort:i+1,active:true};
+      r=d.id.startsWith('new')?await sb.from('devices').insert(row):await sb.from('devices').update(row).eq('id',d.id);if(r.error)throw r.error}
+    const keep=new Set(devs.map(d=>d.id));for(const id of origIds)if(!keep.has(id)){r=await sb.from('devices').update({active:false}).eq('id',id);if(r.error)throw r.error}
+    $('#sdlg').close();await refresh();
+  }catch(x){er.textContent=friendly(x)}finally{$('#sSave').disabled=false}
+}
+
+/* ===== uživatelé (správce) ===== */
+async function callAdmin(action,payload={}){
+  const h={'Content-Type':'application/json',apikey:SUPABASE_KEY};const s=(await sb.auth.getSession()).data.session;if(s)h.Authorization='Bearer '+s.access_token;
+  const res=await fetch(SUPABASE_URL+'/functions/v1/admin-users',{method:'POST',headers:h,body:JSON.stringify({action,...payload})});
+  let j={};try{j=await res.json()}catch(e){}if(!res.ok||j.error)throw new Error(j.error||('Chyba '+res.status));return j;
+}
+const genPw=()=>{const a='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(10);crypto.getRandomValues(r);return Array.from(r,x=>a[x%a.length]).join('')};
+async function loadUsers(){
+  $('#uList').innerHTML='<p class="empty">Načítám…</p>';
+  try{const {users}=await callAdmin('list');users.sort((a,b)=>(a.full_name||a.email).localeCompare(b.full_name||b.email,'cs'));
+    $('#uList').innerHTML=users.map(u=>{const self=u.id===profile.id,last=u.last_sign_in_at?new Date(u.last_sign_in_at).toLocaleDateString('cs-CZ'):'zatím ne';
+      return `<div class="uu" data-u="${esc(u.id)}" data-name="${esc(u.full_name||u.email)}"><div><b style="font-weight:600">${esc(u.full_name||'(bez jména)')}</b>${u.role==='admin'?' · správce':u.role==='pending'?' · bez přístupu':''}<small>${esc(u.email)} · poslední přihlášení: ${esc(last)}</small></div>
+      <div class="ua"><button class="btn s" data-a="pw">Nové heslo</button>${self?'':`<button class="btn s" data-a="role" data-r="${u.role==='admin'?'student':'admin'}">${u.role==='admin'?'Odebrat správce':u.role==='pending'?'Povolit přístup':'Udělat správcem'}</button><button class="btn s d" data-a="del">Smazat</button>`}</div></div>`}).join('')||'<p class="empty">Žádní uživatelé.</p>';
+  }catch(x){$('#uList').innerHTML=`<p class="err">${esc(friendly(x))}</p>`}
+}
+function showPw(name,email,pw){const m=$('#uMsg');m.hidden=false;m.textContent=`Předejte uživateli: ${name}${email?' – přihlašovací e-mail '+email:''} – heslo: ${pw}  (adresa rozvrhu: ${location.href.split('#')[0]})`}
+
+/* ===== události ===== */
+$('#days').addEventListener('click',e=>{const b=e.target.closest('.dayb[data-d]');if(b){day=parse(b.dataset.d);mode='day';lsSet('mode',mode);go()}});
+const step=k=>{if(mode==='month')day=new Date(day.getFullYear(),day.getMonth()+k,1);else day=addD(day,7*k);go()};
+$('#prevW').onclick=()=>step(-1);$('#nextW').onclick=()=>step(1);
+$('#todayBtn').onclick=()=>{day=new Date();day.setHours(0,0,0,0);go()};
+$('#jumpDate').onchange=e=>{if(e.target.value){day=parse(e.target.value);go()}};
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b){mode=b.dataset.m;lsSet('mode',mode);go()}});
+for(const id of ['#wh','#mg'])$(id).addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){day=parse(b.dataset.d);mode='day';lsSet('mode',mode);go()}});
+const gridClick=(e,col)=>{const o=toMin(cfg.open),c=toMin(cfg.close),sl=+cfg.slot,y=e.clientY-col.getBoundingClientRect().top;const st=Math.min(c-sl,o+Math.floor(y/PPM/sl)*sl);return {start:fmt(st),end:fmt(Math.min(st+60,c))}};
+$('#gb').addEventListener('click',e=>{const bk=e.target.closest('.bk');if(bk)return openForm(bookings.find(b=>b.id===bk.dataset.id));const col=e.target.closest('.col');if(col)openForm(null,{device:col.dataset.dev,...gridClick(e,col)})});
+$('#wb').addEventListener('click',e=>{const bk=e.target.closest('.bk');if(bk)return openForm(bookings.find(b=>b.id===bk.dataset.id));const col=e.target.closest('.col');if(col)openForm(null,{date:col.dataset.date,...gridClick(e,col)})});
+$('#rows').addEventListener('click',e=>{const r=e.target.closest('tr');if(r)openForm(bookings.find(b=>b.id===r.dataset.id))});
+$('#q').oninput=renderList;$('#qDev').onchange=renderList;
+$('#copyBtn').onclick=async()=>{const t=[['Datum','Od','Do','Přístroj','Student','Skupina','Poznámka'],...filtered().map(b=>[b.date,b.start,b.end,devLabel(b),b.student,b.group,b.note])].map(r=>r.join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(t);$('#copyBtn').textContent='Zkopírováno ✓'}catch(x){$('#copyBtn').textContent='Kopírování nebylo povoleno'}setTimeout(()=>$('#copyBtn').textContent='Kopírovat tabulku',2000)};
+$('#newBtn').onclick=()=>openForm(null);
+$('#frm').addEventListener('submit',saveBooking);$('#fCancel').onclick=()=>$('#dlg').close();$('#fDel').onclick=delBooking;
+$('#dlg').addEventListener('close',()=>{$('#fDel').dataset.armed='';$('#fDel').textContent='Smazat'});
+$('#fFrom').onchange=()=>{if(toMin($('#fTo').value)<=toMin($('#fFrom').value))$('#fTo').value=fmt(Math.min(toMin($('#fFrom').value)+60,toMin(cfg.close)))};
+$('#setBtn').onclick=openSettings;$('#sCancel').onclick=()=>$('#sdlg').close();$('#sfrm').addEventListener('submit',saveSettings);
+$('#sDevs').addEventListener('click',e=>{const s=e.target.closest('[data-i]'),r=e.target.closest('[data-r]');if(s){draft[s.dataset.i].c=((draft[s.dataset.i].c||0)+1)%PAL.length;drawDevs()}if(r){draft.splice(+r.dataset.r,1);drawDevs()}});
+$('#sDevs').addEventListener('input',e=>{const i=e.target.dataset.n;if(i!=null)draft[i].name=e.target.value});
+$('#sDevs').addEventListener('change',e=>{const i=e.target.dataset.room;if(i!=null)draft[i].room=e.target.checked});
+$('#sAdd').onclick=()=>{draft.push({id:'new'+Date.now().toString(36),name:'Nový přístroj',c:draft.length,room:false});drawDevs()};
+$('#usersBtn').onclick=()=>{$('#uMsg').hidden=true;$('#uErr').textContent='';$('#uOk').textContent='';$('#uPass').value=genPw();$('#udlg').showModal();loadUsers()};
+$('#uClose').onclick=()=>$('#udlg').close();$('#uGen').onclick=()=>{$('#uPass').value=genPw()};
+$('#ufrm').addEventListener('submit',async e=>{e.preventDefault();$('#uErr').textContent='';$('#uOk').textContent='';
+  const p={full_name:$('#uName').value.trim(),email:$('#uEmail').value.trim(),password:$('#uPass').value,role:$('#uRole').value};
+  if(!p.full_name||!p.email)return $('#uErr').textContent='Vyplňte jméno a e-mail.';if(p.password.length<8)return $('#uErr').textContent='Heslo musí mít alespoň 8 znaků.';
+  $('#uCreate').disabled=true;try{await callAdmin('create',p);$('#uOk').textContent='Účet vytvořen.';showPw(p.full_name,p.email,p.password);$('#uName').value='';$('#uEmail').value='';$('#uPass').value=genPw();loadUsers()}catch(x){$('#uErr').textContent=friendly(x)}finally{$('#uCreate').disabled=false}});
+$('#uList').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const row=b.closest('[data-u]'),id=row.dataset.u,name=row.dataset.name;
+  try{
+    if(b.dataset.a==='pw'){const pw=genPw();await callAdmin('set_password',{id,password:pw});showPw(name,'',pw)}
+    if(b.dataset.a==='role'){await callAdmin('set_role',{id,role:b.dataset.r});loadUsers()}
+    if(b.dataset.a==='del'){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Opravdu smazat?';return}await callAdmin('delete',{id});loadUsers()}
+  }catch(x){$('#uMsg').hidden=false;$('#uMsg').textContent=friendly(x)}});
+$('#pwBtn').onclick=()=>{$('#pNew').value='';$('#pNew2').value='';$('#pErr').textContent='';$('#pOk').textContent='';$('#pdlg').showModal()};
+$('#pCancel').onclick=()=>$('#pdlg').close();
+$('#pfrm').addEventListener('submit',async e=>{e.preventDefault();$('#pErr').textContent='';$('#pOk').textContent='';const a=$('#pNew').value;
+  if(a.length<8)return $('#pErr').textContent='Heslo musí mít alespoň 8 znaků.';if(a!==$('#pNew2').value)return $('#pErr').textContent='Hesla se neshodují.';
+  const {error}=await sb.auth.updateUser({password:a});if(error)$('#pErr').textContent=friendly(error);else $('#pOk').textContent='Heslo bylo změněno.'});
+document.addEventListener('click',async e=>{if(e.target.closest('[data-logout]')){await sb.auth.signOut();location.reload()}});
+document.addEventListener('keydown',e=>{if(!profile||e.target.closest('input,select,textarea,dialog'))return;
+  if(mode==='week'||mode==='month'){if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);return}
+  if(mode!=='day')return;
+  if(e.key==='ArrowRight'){day=addD(day,1);if(!cfg.weekend&&day.getDay()===6)day=addD(day,2);go()}
+  if(e.key==='ArrowLeft'){day=addD(day,-1);if(!cfg.weekend&&day.getDay()===0)day=addD(day,-2);go()}});
+setInterval(()=>{if(profile&&(mode==='day'||mode==='week')&&!document.querySelector('dialog[open]'))render()},60000);
+
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#lErr').textContent='';$('#lBtn').disabled=true;
+  const {error}=await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(),password:$('#lPass').value});
+  $('#lBtn').disabled=false;if(error)$('#lErr').textContent=friendly(error);else start()});
+$('#bootForm').addEventListener('submit',async e=>{e.preventDefault();$('#bErr').textContent='';
+  const p={full_name:$('#bName').value.trim(),email:$('#bEmail').value.trim(),password:$('#bPass').value};
+  if(!p.full_name||!p.email||p.password.length<8)return $('#bErr').textContent='Vyplňte jméno, e-mail a heslo (alespoň 8 znaků).';
+  $('#bBtn').disabled=true;
+  try{await callAdmin('bootstrap',p);const {error}=await sb.auth.signInWithPassword({email:p.email,password:p.password});if(error)throw error;start()}
+  catch(x){$('#bErr').textContent=friendly(x);$('#bBtn').disabled=false}});
+
+/* ===== start ===== */
+async function start(){
+  show('loadCard');$('#loadMsg').textContent='Načítám…';
+  try{
+    session=(await sb.auth.getSession()).data.session;
+    if(!session){const {data,error}=await sb.rpc('admin_exists');if(error)throw error;show(data?'loginForm':'bootForm');return}
+    const {data:p,error}=await sb.from('profiles').select('id,full_name,role').eq('id',session.user.id).maybeSingle();if(error)throw error;
+    profile=p||{id:session.user.id,full_name:'',role:'pending'};
+    if(profile.role==='pending'){show('pendingCard');return}
+    admin=profile.role==='admin';
+    $('#meName').textContent=profile.full_name||session.user.email;$('#meRole').textContent=admin?'(správce)':'';
+    $('#setBtn').hidden=!admin;$('#usersBtn').hidden=!admin;
+    await loadConfig();fixDay();await loadBookings(iso(addD(viewStart(),-70)));
+    $('#authView').hidden=true;$('#appView').hidden=false;render();subscribe();
+  }catch(x){$('#loadMsg').textContent='Nepodařilo se načíst rozvrh: '+friendly(x)}
+}
+if(!window.supabase){$('#loadMsg').textContent='Nepodařilo se načíst knihovnu pro připojení k databázi. Zkontrolujte připojení k internetu a obnovte stránku.'}
+else{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});start()}
+}
+</script>
+</body></html>
